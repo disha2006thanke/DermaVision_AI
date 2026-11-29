@@ -1,0 +1,225 @@
+{
+    "project": "DermaVision AI",
+    "model": "EfficientNet-B0",
+    "task": "Skin Infection Classification",
+    "dataset": "Skin-Disease-Dataset",
+    "number_of_classes": 8,
+    "test_images": 234,
+    "device": "cpu",
+    "overall_metrics": {
+        "test_loss": 0.13373432494699955,
+        "accuracy": 0.9572649572649573,
+        "accuracy_percentage": 95.72649572649573,
+        "weighted_precision": 0.9599800784011311,
+        "weighted_recall": 0.9572649572649573,
+        "weighted_f1": 0.9571758096870852,
+        "macro_precision": 0.9651159147869675,
+        "macro_recall": 0.954512552797799,
+        "macro_f1": 0.9583193712064624
+    },
+    "classes": [
+        "BA-cellulitis",
+        "BA-impetigo",
+        "FU-athlete-foot",
+        "FU-nail-fungus",
+        "FU-ringworm",
+        "PA-cutaneous-larva-migrans",
+        "VI-chickenpox",
+        "VI-shingles"
+    ],
+    "per_class_metrics": {
+        "BA-cellulitis": {
+            "precision": 0.9166666666666666,
+            "recall": 0.9705882352941176,
+            "f1_score": 0.9428571428571428,
+            "support": 34
+        },
+        "BA-impetigo": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0,
+            "support": 20
+        },
+        "FU-athlete-foot": {
+            "precision": 0.9666666666666667,
+            "recall": 0.90625,
+            "f1_score": 0.9354838709677419,
+            "support": 32
+        },
+        "FU-nail-fungus": {
+            "precision": 0.9428571428571428,
+            "recall": 1.0,
+            "f1_score": 0.9705882352941176,
+            "support": 33
+        },
+        "FU-ringworm": {
+            "precision": 1.0,
+            "recall": 0.8695652173913043,
+            "f1_score": 0.9302325581395349,
+            "support": 23
+        },
+        "PA-cutaneous-larva-migrans": {
+            "precision": 1.0,
+            "recall": 0.92,
+            "f1_score": 0.9583333333333334,
+            "support": 25
+        },
+        "VI-chickenpox": {
+            "precision": 0.8947368421052632,
+            "recall": 1.0,
+            "f1_score": 0.9444444444444444,
+            "support": 34
+        },
+        "VI-shingles": {
+            "precision": 1.0,
+            "recall": 0.9696969696969697,
+            "f1_score": 0.9846153846153847,
+            "support": 33
+        }
+    },
+    "confusion_matrix": [
+        [
+            33,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+        ],
+        [
+            0,
+            20,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ],
+        [
+            0,
+            0,
+            29,
+            1,
+            0,
+            0,
+            2,
+            0
+        ],
+        [
+            0,
+            0,
+            0,
+            33,
+            0,
+            0,
+            0,
+            0
+        ],
+        [
+            2,
+            0,
+            0,
+            0,
+            20,
+            0,
+            1,
+            0
+        ],
+        [
+            1,
+            0,
+            1,
+            0,
+            0,
+            23,
+            0,
+            0
+        ],
+        [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            34,
+            0
+        ],
+        [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            32
+        ]
+    ],
+    "classification_report": {
+        "BA-cellulitis": {
+            "precision": 0.9166666666666666,
+            "recall": 0.9705882352941176,
+            "f1-score": 0.9428571428571428,
+            "support": 34.0
+        },
+        "BA-impetigo": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 20.0
+        },
+        "FU-athlete-foot": {
+            "precision": 0.9666666666666667,
+            "recall": 0.90625,
+            "f1-score": 0.9354838709677419,
+            "support": 32.0
+        },
+        "FU-nail-fungus": {
+            "precision": 0.9428571428571428,
+            "recall": 1.0,
+            "f1-score": 0.9705882352941176,
+            "support": 33.0
+        },
+        "FU-ringworm": {
+            "precision": 1.0,
+            "recall": 0.8695652173913043,
+            "f1-score": 0.9302325581395349,
+            "support": 23.0
+        },
+        "PA-cutaneous-larva-migrans": {
+            "precision": 1.0,
+            "recall": 0.92,
+            "f1-score": 0.9583333333333334,
+            "support": 25.0
+        },
+        "VI-chickenpox": {
+            "precision": 0.8947368421052632,
+            "recall": 1.0,
+            "f1-score": 0.9444444444444444,
+            "support": 34.0
+        },
+        "VI-shingles": {
+            "precision": 1.0,
+            "recall": 0.9696969696969697,
+            "f1-score": 0.9846153846153847,
+            "support": 33.0
+        },
+        "accuracy": 0.9572649572649573,
+        "macro avg": {
+            "precision": 0.9651159147869675,
+            "recall": 0.954512552797799,
+            "f1-score": 0.9583193712064624,
+            "support": 234.0
+        },
+        "weighted avg": {
+            "precision": 0.9599800784011311,
+            "recall": 0.9572649572649573,
+            "f1-score": 0.9571758096870852,
+            "support": 234.0
+        }
+    }
+}

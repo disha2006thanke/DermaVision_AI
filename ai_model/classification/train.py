@@ -1,30 +1,3 @@
-"""
-DermaVision AI - EfficientNet-B0 Training
-
-HAM10000 Skin Lesion Classification
-
-Classes:
-0 - akiec
-1 - bcc
-2 - bkl
-3 - df
-4 - mel
-5 - nv
-6 - vasc
-
-Features:
-- EfficientNet-B0
-- ImageNet pretrained weights
-- Class-weighted CrossEntropyLoss
-- Training / validation
-- Early stopping
-- ReduceLROnPlateau scheduler
-- Best model checkpoint
-- Training history
-- Accuracy, precision, recall and F1-score
-- Confusion matrix
-- CPU / CUDA support
-"""
 
 import argparse
 import copy
@@ -41,11 +14,10 @@ import torch.optim as optim
 from sklearn.metrics import (
     accuracy_score,
     precision_recall_fscore_support,
-    confusion_matrix,
 )
 
-from model import create_model, CLASS_NAMES
-from dataset import create_dataloaders
+from .model import create_model, CLASS_NAMES
+from .dataset import create_dataloaders
 
 
 # ============================================================
@@ -54,7 +26,7 @@ from dataset import create_dataloaders
 
 NUM_CLASSES = 7
 
-DEFAULT_EPOCHS = 15
+DEFAULT_EPOCHS = 30
 DEFAULT_BATCH_SIZE = 16
 DEFAULT_LEARNING_RATE = 1e-4
 DEFAULT_WEIGHT_DECAY = 1e-4
@@ -74,6 +46,13 @@ DEFAULT_METADATA = Path(
 DEFAULT_OUTPUT = Path(
     "ai_model/models"
 )
+
+# Resume training from a previously saved checkpoint.
+DEFAULT_RESUME = None
+
+# Load only model weights from a previously trained model.
+# This is used for fine-tuning experiments.
+DEFAULT_PRETRAINED_MODEL = None
 
 
 # ============================================================
@@ -105,7 +84,6 @@ def set_seed(seed: int = RANDOM_SEED) -> None:
     torch.manual_seed(seed)
 
     if torch.cuda.is_available():
-
         torch.cuda.manual_seed_all(seed)
 
     logger.info(
@@ -144,106 +122,6 @@ def get_device(
         if torch.cuda.is_available()
         else "cpu"
     )
-
-
-# ============================================================
-# CLASS WEIGHTS
-# ============================================================
-
-def calculate_class_weights(
-    train_loader,
-    num_classes: int,
-    device: torch.device,
-) -> torch.Tensor:
-    """
-    Calculate inverse-frequency class weights
-    from the training dataset.
-    """
-
-    counts = np.zeros(
-        num_classes,
-        dtype=np.float64,
-    )
-
-    dataset = train_loader.dataset
-
-    # Try to obtain labels from the dataset.
-    if hasattr(dataset, "dataframe"):
-
-        labels = dataset.dataframe["label"].to_numpy()
-
-    elif hasattr(dataset, "df"):
-
-        labels = dataset.df["label"].to_numpy()
-
-    else:
-
-        # Safe fallback:
-        labels = []
-
-        for _, batch_labels in train_loader:
-
-            labels.extend(
-                batch_labels.cpu().numpy().tolist()
-            )
-
-    for label in labels:
-
-        label = int(label)
-
-        if 0 <= label < num_classes:
-
-            counts[label] += 1
-
-    if np.sum(counts) == 0:
-
-        raise RuntimeError(
-            "Unable to calculate class frequencies."
-        )
-
-    logger.info("")
-    logger.info("Training class distribution:")
-
-    for index, count in enumerate(counts):
-
-        logger.info(
-            "  %-5s : %d",
-            CLASS_NAMES[index],
-            int(count),
-        )
-
-    # Inverse frequency weighting
-    weights = np.zeros_like(counts)
-
-    total = np.sum(counts)
-
-    for index in range(num_classes):
-
-        if counts[index] > 0:
-
-            weights[index] = (
-                total /
-                (num_classes * counts[index])
-            )
-
-    weights = torch.tensor(
-        weights,
-        dtype=torch.float32,
-        device=device,
-    )
-
-    logger.info("")
-    logger.info("Class weights:")
-
-    for index, weight in enumerate(weights):
-
-        logger.info(
-            "  %-5s : %.4f",
-            CLASS_NAMES[index],
-            weight.item(),
-        )
-
-    return weights
 
 
 # ============================================================
@@ -297,8 +175,8 @@ def train_one_epoch(
         batch_size = images.size(0)
 
         running_loss += (
-            loss.item() *
-            batch_size
+            loss.item()
+            * batch_size
         )
 
         total_samples += batch_size
@@ -321,8 +199,8 @@ def train_one_epoch(
         )
 
     epoch_loss = (
-        running_loss /
-        max(total_samples, 1)
+        running_loss
+        / max(total_samples, 1)
     )
 
     epoch_accuracy = accuracy_score(
@@ -387,8 +265,8 @@ def validate(
             batch_size = images.size(0)
 
             running_loss += (
-                loss.item() *
-                batch_size
+                loss.item()
+                * batch_size
             )
 
             total_samples += batch_size
@@ -409,8 +287,8 @@ def validate(
             )
 
     validation_loss = (
-        running_loss /
-        max(total_samples, 1)
+        running_loss
+        / max(total_samples, 1)
     )
 
     accuracy = accuracy_score(
@@ -448,6 +326,7 @@ def save_checkpoint(
     best_f1,
     history,
     output_path: Path,
+    epochs_without_improvement: int = 0,
 ) -> None:
 
     output_path.parent.mkdir(
@@ -464,11 +343,120 @@ def save_checkpoint(
         "class_names": CLASS_NAMES,
         "num_classes": NUM_CLASSES,
         "history": history,
+        "epochs_without_improvement":
+            epochs_without_improvement,
     }
 
     torch.save(
         checkpoint,
         output_path,
+    )
+
+
+# ============================================================
+# LOAD MODEL WEIGHTS FOR FINE-TUNING
+# ============================================================
+
+def load_pretrained_model_weights(
+    model: nn.Module,
+    model_path: Path,
+    device: torch.device,
+) -> None:
+    """
+    Load only model weights from a previously trained checkpoint.
+
+    Unlike --resume, this does NOT load:
+    - optimizer state
+    - scheduler state
+    - epoch
+    - history
+    - early stopping state
+
+    This creates a fresh fine-tuning experiment.
+    """
+
+    model_path = Path(model_path)
+
+    if not model_path.exists():
+
+        raise FileNotFoundError(
+            f"Pretrained model not found:\n"
+            f"{model_path}"
+        )
+
+    logger.info("")
+    logger.info("=" * 60)
+    logger.info("LOADING PRETRAINED MODEL WEIGHTS")
+    logger.info("=" * 60)
+
+    logger.info(
+        "Model: %s",
+        model_path,
+    )
+
+    checkpoint = torch.load(
+        model_path,
+        map_location=device,
+        weights_only=False,
+    )
+
+    # --------------------------------------------------------
+    # Check whether this is a checkpoint dictionary
+    # --------------------------------------------------------
+
+    if isinstance(checkpoint, dict):
+
+        if "model_state_dict" in checkpoint:
+
+            state_dict = checkpoint[
+                "model_state_dict"
+            ]
+
+        else:
+
+            raise RuntimeError(
+                "The pretrained model checkpoint does not "
+                "contain 'model_state_dict'."
+            )
+
+    else:
+
+        # Support a raw state_dict if one is provided.
+        state_dict = checkpoint
+
+    if not isinstance(state_dict, dict):
+
+        raise RuntimeError(
+            "Invalid model state dictionary."
+        )
+
+    # --------------------------------------------------------
+    # Load ONLY model weights
+    # --------------------------------------------------------
+
+    model.load_state_dict(
+        state_dict,
+        strict=True,
+    )
+
+    logger.info(
+        "Model weights loaded successfully."
+    )
+
+    logger.info(
+        "Optimizer state: NOT loaded"
+    )
+
+    logger.info(
+        "Scheduler state: NOT loaded"
+    )
+
+    logger.info(
+        "Training history: NOT loaded"
+    )
+
+    logger.info(
+        "Fine-tuning will start as a fresh experiment."
     )
 
 
@@ -486,6 +474,8 @@ def train_model(
     weight_decay: float,
     patience: int,
     device: torch.device,
+    resume_path: Path | None = None,
+    pretrained_model_path: Path | None = None,
 ) -> None:
 
     logger.info("=" * 60)
@@ -575,6 +565,18 @@ def train_model(
 
     model = model.to(device)
 
+    # --------------------------------------------------------
+    # LOAD PRETRAINED MODEL FOR FINE-TUNING
+    # --------------------------------------------------------
+
+    if pretrained_model_path is not None:
+
+        load_pretrained_model_weights(
+            model=model,
+            model_path=pretrained_model_path,
+            device=device,
+        )
+
     total_parameters = sum(
         p.numel()
         for p in model.parameters()
@@ -597,18 +599,16 @@ def train_model(
     )
 
     # --------------------------------------------------------
-    # CLASS WEIGHTS
+    # LOSS FUNCTION
+    # --------------------------------------------------------
+    #
+    # WeightedRandomSampler is used by dataset.py.
+    # No class-weighted CrossEntropyLoss is used here.
+    #
+    # This prevents double class balancing.
     # --------------------------------------------------------
 
-    class_weights = calculate_class_weights(
-        train_loader,
-        NUM_CLASSES,
-        device,
-    )
-
-    criterion = nn.CrossEntropyLoss(
-        weight=class_weights
-    )
+    criterion = nn.CrossEntropyLoss()
 
     # --------------------------------------------------------
     # OPTIMIZER
@@ -642,18 +642,23 @@ def train_model(
     )
 
     best_model_path = (
-        output_dir /
-        "dermavision_efficientnet_b0_best.pth"
+        output_dir
+        / "dermavision_efficientnet_b0_best.pth"
     )
 
     final_model_path = (
-        output_dir /
-        "dermavision_efficientnet_b0_final.pth"
+        output_dir
+        / "dermavision_efficientnet_b0_final.pth"
+    )
+
+    last_checkpoint_path = (
+        output_dir
+        / "dermavision_efficientnet_b0_last.pth"
     )
 
     history_path = (
-        output_dir /
-        "training_history.json"
+        output_dir
+        / "training_history.json"
     )
 
     # --------------------------------------------------------
@@ -677,22 +682,204 @@ def train_model(
 
     epochs_without_improvement = 0
 
+    start_epoch = 1
+
+    # --------------------------------------------------------
+    # RESUME CHECKPOINT
+    # --------------------------------------------------------
+    #
+    # --resume is different from --pretrained-model.
+    #
+    # --resume:
+    #   Loads model + optimizer + scheduler + history
+    #
+    # --pretrained-model:
+    #   Loads ONLY model weights
+    #   and starts a fresh experiment.
+    #
+    # --------------------------------------------------------
+
+    if resume_path is not None:
+
+        resume_path = Path(resume_path)
+
+        if not resume_path.exists():
+
+            raise FileNotFoundError(
+                f"Resume checkpoint not found:\n"
+                f"{resume_path}"
+            )
+
+        logger.info("")
+        logger.info("=" * 60)
+        logger.info("RESUMING TRAINING")
+        logger.info("=" * 60)
+
+        logger.info(
+            "Checkpoint: %s",
+            resume_path,
+        )
+
+        checkpoint = torch.load(
+            resume_path,
+            map_location=device,
+            weights_only=False,
+        )
+
+        if not isinstance(checkpoint, dict):
+
+            raise RuntimeError(
+                "Resume checkpoint must be a "
+                "dictionary checkpoint containing "
+                "model/optimizer/scheduler states."
+            )
+
+        if "model_state_dict" not in checkpoint:
+
+            raise RuntimeError(
+                "Resume checkpoint does not contain "
+                "model_state_dict."
+            )
+
+        model.load_state_dict(
+            checkpoint["model_state_dict"],
+            strict=True,
+        )
+
+        if "optimizer_state_dict" in checkpoint:
+
+            optimizer.load_state_dict(
+                checkpoint["optimizer_state_dict"]
+            )
+
+        if "scheduler_state_dict" in checkpoint:
+
+            scheduler.load_state_dict(
+                checkpoint["scheduler_state_dict"]
+            )
+
+        saved_epoch = int(
+            checkpoint.get("epoch", 0)
+        )
+
+        start_epoch = saved_epoch + 1
+
+        best_f1 = float(
+            checkpoint.get(
+                "best_f1",
+                -1.0,
+            )
+        )
+
+        saved_history = checkpoint.get(
+            "history"
+        )
+
+        if isinstance(
+            saved_history,
+            dict,
+        ):
+
+            history = saved_history
+
+        epochs_without_improvement = int(
+            checkpoint.get(
+                "epochs_without_improvement",
+                0,
+            )
+        )
+
+        best_checkpoint_path = (
+            output_dir
+            / "dermavision_efficientnet_b0_best.pth"
+        )
+
+        if (
+            resume_path.resolve()
+            != best_checkpoint_path.resolve()
+            and best_checkpoint_path.exists()
+        ):
+
+            best_checkpoint = torch.load(
+                best_checkpoint_path,
+                map_location=device,
+                weights_only=False,
+            )
+
+            if (
+                isinstance(
+                    best_checkpoint,
+                    dict,
+                )
+                and "model_state_dict"
+                in best_checkpoint
+            ):
+
+                best_state = copy.deepcopy(
+                    best_checkpoint[
+                        "model_state_dict"
+                    ]
+                )
+
+            else:
+
+                best_state = copy.deepcopy(
+                    model.state_dict()
+                )
+
+        else:
+
+            best_state = copy.deepcopy(
+                model.state_dict()
+            )
+
+        logger.info(
+            "Saved epoch       : %d",
+            saved_epoch,
+        )
+
+        logger.info(
+            "Next epoch        : %d",
+            start_epoch,
+        )
+
+        logger.info(
+            "Best validation F1: %.4f",
+            best_f1,
+        )
+
+        if start_epoch > epochs:
+
+            logger.info(
+                "Checkpoint is already at/after "
+                "the requested final epoch."
+            )
+
+            return
+
     # --------------------------------------------------------
     # TRAIN LOOP
     # --------------------------------------------------------
 
-    for epoch in range(1, epochs + 1):
+    for epoch in range(
+        start_epoch,
+        epochs + 1,
+    ):
 
         logger.info("")
         logger.info("=" * 60)
+
         logger.info(
             "EPOCH %d/%d",
             epoch,
             epochs,
         )
+
         logger.info("=" * 60)
 
-        current_lr = optimizer.param_groups[0]["lr"]
+        current_lr = (
+            optimizer.param_groups[0]["lr"]
+        )
 
         logger.info(
             "Learning rate: %.8f",
@@ -779,6 +966,7 @@ def train_model(
         # ----------------------------------------------------
 
         logger.info("")
+
         logger.info(
             "Train Loss      : %.4f",
             train_loss,
@@ -836,9 +1024,13 @@ def train_model(
                 best_f1=best_f1,
                 history=history,
                 output_path=best_model_path,
+                epochs_without_improvement=(
+                    epochs_without_improvement
+                ),
             )
 
             logger.info("")
+
             logger.info(
                 "NEW BEST MODEL!"
             )
@@ -880,6 +1072,28 @@ def train_model(
             )
 
         # ----------------------------------------------------
+        # LAST COMPLETED EPOCH CHECKPOINT
+        # ----------------------------------------------------
+
+        save_checkpoint(
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            epoch=epoch,
+            best_f1=best_f1,
+            history=history,
+            output_path=last_checkpoint_path,
+            epochs_without_improvement=(
+                epochs_without_improvement
+            ),
+        )
+
+        logger.info(
+            "Last checkpoint saved: %s",
+            last_checkpoint_path,
+        )
+
+        # ----------------------------------------------------
         # EARLY STOPPING
         # ----------------------------------------------------
 
@@ -889,6 +1103,7 @@ def train_model(
         ):
 
             logger.info("")
+
             logger.info(
                 "Early stopping triggered."
             )
@@ -930,10 +1145,13 @@ def train_model(
     )
 
     logger.info("")
+
     logger.info("=" * 60)
+
     logger.info(
         "TRAINING COMPLETED"
     )
+
     logger.info("=" * 60)
 
     logger.info(
@@ -949,6 +1167,11 @@ def train_model(
     logger.info(
         "Final model        : %s",
         final_model_path,
+    )
+
+    logger.info(
+        "Last checkpoint    : %s",
+        last_checkpoint_path,
     )
 
     logger.info(
@@ -1042,7 +1265,27 @@ if __name__ == "__main__":
         "--seed",
         type=int,
         default=RANDOM_SEED,
-        help="Random seed",
+        help="Training random seed",
+    )
+
+    parser.add_argument(
+        "--resume",
+        type=Path,
+        default=DEFAULT_RESUME,
+        help=(
+            "Resume training from a saved checkpoint. "
+            "Loads model, optimizer, scheduler and history."
+        ),
+    )
+
+    parser.add_argument(
+        "--pretrained-model",
+        type=Path,
+        default=DEFAULT_PRETRAINED_MODEL,
+        help=(
+            "Load only model weights from a trained model "
+            "for a fresh fine-tuning experiment."
+        ),
     )
 
     args = parser.parse_args()
@@ -1073,6 +1316,20 @@ if __name__ == "__main__":
 
         raise ValueError(
             "patience must be >= 1"
+        )
+
+    # --------------------------------------------------------
+    # PRETRAINED MODEL / RESUME VALIDATION
+    # --------------------------------------------------------
+
+    if (
+        args.resume is not None
+        and args.pretrained_model is not None
+    ):
+
+        raise ValueError(
+            "Use either --resume or "
+            "--pretrained-model, not both."
         )
 
     # --------------------------------------------------------
@@ -1110,4 +1367,6 @@ if __name__ == "__main__":
         weight_decay=args.weight_decay,
         patience=args.patience,
         device=device,
+        resume_path=args.resume,
+        pretrained_model_path=args.pretrained_model,
     )

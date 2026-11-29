@@ -11,7 +11,7 @@ Features:
     - Optional denoising
     - Optional CLAHE enhancement
     - Training augmentation
-    - Stratified train/validation/test split
+    - Lesion-level stratified train/validation/test split
     - Class-weighted sampling for class imbalance
     - PyTorch DataLoaders
 
@@ -38,7 +38,7 @@ import pandas as pd
 import torch
 from PIL import Image
 
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 from torchvision import transforms
@@ -264,6 +264,7 @@ def load_metadata(
     )
 
     required_columns = {
+        "lesion_id",
         "image_id",
         "dx",
     }
@@ -281,6 +282,7 @@ def load_metadata(
 
     dataframe = dataframe[
         [
+            "lesion_id",
             "image_id",
             "dx",
         ]
@@ -508,16 +510,22 @@ def get_train_transform():
 
     return transforms.Compose(
         [
-            transforms.RandomHorizontalFlip(
+                    transforms.RandomHorizontalFlip(
                 p=0.5
             ),
 
             transforms.RandomVerticalFlip(
-                p=0.2
+                p=0.5
             ),
 
             transforms.RandomRotation(
-                degrees=15
+                degrees=20
+            ),
+
+            transforms.RandomResizedCrop(
+                IMAGE_SIZE,
+                scale=(0.85, 1.0),
+                ratio=(0.9, 1.1),
             ),
 
             transforms.ColorJitter(
@@ -581,13 +589,15 @@ def create_splits(
     random_seed: int = RANDOM_SEED,
 ):
     """
-    Create stratified train / validation / test splits.
+    Create lesion-level stratified train / validation / test splits.
 
-    Default:
+    Images from the same lesion_id are kept in the same split.
 
-        70% train
-        15% validation
-        15% test
+    Target proportions:
+
+        approximately 70% train
+        approximately 15% validation
+        approximately 15% test
     """
 
     if test_size <= 0 or test_size >= 1:
@@ -605,24 +615,93 @@ def create_splits(
             "test_size + val_size must be < 1."
         )
 
-    train_df, temp_df = train_test_split(
-        dataframe,
-        test_size=test_size + val_size,
-        stratify=dataframe["label"],
+    # --------------------------------------------------------
+    # LESION-LEVEL STRATIFIED SPLIT
+    # --------------------------------------------------------
+    # Keep every image from the same lesion_id in exactly one
+    # split. This prevents lesion-level train/evaluation leakage.
+    #
+    # Two-stage StratifiedGroupKFold:
+    #   Stage 1: approximately 70% train / 30% temporary
+    #   Stage 2: approximately 15% validation / 15% test
+    #
+    # Grouping is by lesion_id and stratification is by label.
+
+    required_group_column = "lesion_id"
+
+    if required_group_column not in dataframe.columns:
+        raise ValueError(
+            "Missing required column for lesion-level split: "
+            f"{required_group_column}"
+        )
+
+    if dataframe[required_group_column].isna().any():
+        raise ValueError(
+            "lesion_id contains missing values. "
+            "Lesion-level splitting requires a valid lesion_id for every image."
+        )
+
+    outer_cv = StratifiedGroupKFold(
+        n_splits=7,
+        shuffle=True,
         random_state=random_seed,
     )
 
-    relative_test_size = (
-        test_size /
-        (test_size + val_size)
+    outer_splits = list(
+        outer_cv.split(
+            dataframe,
+            y=dataframe["label"],
+            groups=dataframe[required_group_column],
+        )
     )
 
-    val_df, test_df = train_test_split(
-        temp_df,
-        test_size=relative_test_size,
-        stratify=temp_df["label"],
+    # Two of seven folds are used as the temporary set (~28.6%);
+    # the remaining five folds form the training set (~71.4%).
+    temp_indices = np.concatenate(
+        [outer_splits[0][1], outer_splits[1][1]]
+    )
+    train_indices = np.concatenate(
+        [outer_splits[i][1] for i in range(2, 7)]
+    )
+
+    train_df = dataframe.iloc[train_indices].copy()
+    temp_df = dataframe.iloc[temp_indices].copy()
+
+    inner_cv = StratifiedGroupKFold(
+        n_splits=2,
+        shuffle=True,
         random_state=random_seed,
     )
+
+    inner_splits = list(
+        inner_cv.split(
+            temp_df,
+            y=temp_df["label"],
+            groups=temp_df[required_group_column],
+        )
+    )
+
+    val_indices = inner_splits[0][1]
+    test_indices = inner_splits[1][1]
+
+    val_df = temp_df.iloc[val_indices].copy()
+    test_df = temp_df.iloc[test_indices].copy()
+
+    # --------------------------------------------------------
+    # SPLIT INTEGRITY CHECK
+    # --------------------------------------------------------
+    train_lesions = set(train_df[required_group_column])
+    val_lesions = set(val_df[required_group_column])
+    test_lesions = set(test_df[required_group_column])
+
+    if train_lesions & val_lesions:
+        raise RuntimeError("Lesion overlap detected between train and validation splits.")
+
+    if train_lesions & test_lesions:
+        raise RuntimeError("Lesion overlap detected between train and test splits.")
+
+    if val_lesions & test_lesions:
+        raise RuntimeError("Lesion overlap detected between validation and test splits.")
 
     return (
         train_df.reset_index(drop=True),
@@ -699,8 +778,8 @@ def create_weighted_sampler(
 
         class_weights[
             class_index
-        ] = 1.0 / count
-
+        ] = 1.0 / np.sqrt(count)
+        
     sample_weights = dataframe[
         "label"
     ].map(

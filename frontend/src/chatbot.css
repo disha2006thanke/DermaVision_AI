@@ -1,0 +1,224 @@
+/* DermaSage AI — floating chatbot launcher and popup.
+   Scoped styles avoid changing existing DermaVision pages or chatbot styling. */
+
+.dermasage-launcher-wrap {
+  position: fixed;
+  right: 26px;
+  bottom: 24px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.dermasage-launcher {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 22px;
+  color: #fff;
+  background: linear-gradient(145deg, #146c94 0%, #155e75 52%, #0f766e 100%);
+  box-shadow: 0 14px 34px rgba(15, 94, 117, .34), inset 0 1px 0 rgba(255,255,255,.25);
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, border-radius .2s ease;
+}
+
+.dermasage-launcher:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 38px rgba(15, 94, 117, .4), inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+.dermasage-launcher.is-open {
+  border-radius: 50%;
+  background: #163b50;
+}
+
+.dermasage-launcher svg,
+.dermasage-brand-icon svg {
+  width: 29px;
+  height: 29px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dermasage-pulse {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #4ade80;
+}
+
+.dermasage-tooltip {
+  padding: 7px 11px;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 10px;
+  color: #f8fafc;
+  background: #102a43;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .16);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  animation: dermasage-tooltip-in .2s ease .4s forwards;
+}
+
+@keyframes dermasage-tooltip-in {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.dermasage-panel {
+  position: fixed;
+  right: 26px;
+  bottom: 100px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 32px));
+  height: min(650px, calc(100dvh - 130px));
+  overflow: hidden;
+  border: 1px solid #d9e6ee;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
+  animation: dermasage-panel-in .18s ease-out;
+}
+
+@keyframes dermasage-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dermasage-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 72px;
+  padding: 13px 15px;
+  color: #fff;
+  background: linear-gradient(110deg, #123a52, #146c94 65%, #0f766e);
+}
+
+.dermasage-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 43px;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 14px;
+  background: rgba(255,255,255,.14);
+}
+
+.dermasage-brand-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.dermasage-panel-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dermasage-panel-title strong {
+  font-size: 15px;
+  letter-spacing: .1px;
+}
+
+.dermasage-panel-title span {
+  color: rgba(255,255,255,.82);
+  font-size: 11px;
+}
+
+.dermasage-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 11px;
+  color: #fff;
+  background: rgba(255,255,255,.12);
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dermasage-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #f8fbfd;
+}
+
+/* Make the existing chatbot page fit inside the floating panel without changing its logic. */
+.dermasage-panel-body .ai-chatbot-page {
+  width: 100%;
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 14px;
+}
+
+.dermasage-panel-body .ai-chatbot-page-header {
+  margin-bottom: 12px;
+}
+
+.dermasage-panel-body .ai-chatbot-title {
+  gap: 10px;
+}
+
+.dermasage-panel-body .ai-bot-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 21px;
+}
+
+@media (max-width: 600px) {
+  .dermasage-launcher-wrap {
+    right: 16px;
+    bottom: 16px;
+  }
+
+  .dermasage-launcher {
+    width: 56px;
+    height: 56px;
+    border-radius: 19px;
+  }
+
+  .dermasage-panel {
+    right: 10px;
+    bottom: 82px;
+    width: calc(100vw - 20px);
+    height: min(72dvh, 650px);
+    border-radius: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dermasage-launcher,
+  .dermasage-tooltip,
+  .dermasage-panel {
+    animation: none;
+    transition: none;
+  }
+}

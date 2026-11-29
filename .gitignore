@@ -39,3 +39,61 @@ ai_model/database/HAM1000/
 ai_model/dataset/
 ai_model/preprocessed/
 ai_model/preprocessing/HAM1000/
+
+
+
+# Python virtual environments
+.venv/
+.venv_old/
+venv/
+__pycache__/
+*.pyc
+
+# Frontend dependencies
+node_modules/
+dist/
+build/
+
+# Environment variables and API keys
+.env
+.env.*
+!.env.example
+
+# Datasets and trained models
+dataset/
+datasets/
+*.pth
+*.pt
+*.h5
+*.onnx
+
+# ZIP files
+*.zip
+
+# Temporary files
+*.log
+*.tmp
+
+# IDE settings
+.vscode/
+
+
+
+
+# Clinical and patient data
+backend/data/clinical_cases.json
+backend/data/lesion_monitoring.json
+
+# Generated Grad-CAM images
+ai_model/gradcam/*.jpg
+ai_model/infection/gradcam/*.jpg
+
+# Backup files
+*backup*
+*BACKUP*
+*_before_*
+* copy.py
+
+# Temporary testing image
+/test.jpg
+/my gui before home.txt
